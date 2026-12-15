@@ -6,6 +6,9 @@ import android.content.Intent;
 import android.content.IntentFilter;
 import android.net.Uri;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
+import android.os.UserManager;
 
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -55,9 +58,11 @@ final class HyperVolumeDeckSettings {
     private static volatile Context appContext;
     private static final CopyOnWriteArrayList<Runnable> changeListeners =
             new CopyOnWriteArrayList<>();
-    private static volatile boolean observing;
-    private static volatile boolean loadStarted;
-    private static volatile boolean loaded;
+    private static final Handler MAIN = new Handler(Looper.getMainLooper());
+    private static final long[] RETRY_DELAYS_MS = {1000, 3000, 10000};
+    private static boolean observing;
+    private static boolean loading;
+    private static boolean loaded;
     private static volatile boolean moduleEnabled = true;
     private static volatile boolean cycleIncludeOff;
     private static volatile boolean islandNotification = true;
@@ -77,13 +82,10 @@ final class HyperVolumeDeckSettings {
         if (onChanged != null) {
             changeListeners.addIfAbsent(onChanged);
         }
-        registerReceiver();
-        if (!loadStarted && appContext != null) {
-            loadStarted = true;
-            Thread loader = new Thread(HyperVolumeDeckSettings::load, "hypervolumedeck-options");
-            loader.setDaemon(true);
-            loader.start();
-        }
+        MAIN.post(() -> {
+            registerReceiver();
+            loadIfUnlocked(0);
+        });
     }
 
     static void addListener(Runnable listener) {
@@ -139,97 +141,94 @@ final class HyperVolumeDeckSettings {
             return;
         }
         try {
+            IntentFilter filter = new IntentFilter(ACTION_CONFIG_CHANGED);
+            filter.addAction(Intent.ACTION_USER_UNLOCKED);
             context.registerReceiver(new BroadcastReceiver() {
                 @Override
                 public void onReceive(Context receiverContext, Intent intent) {
-                    if (!ACTION_CONFIG_CHANGED.equals(intent == null ? null : intent.getAction())) {
-                        return;
+                    String action = intent == null ? null : intent.getAction();
+                    if (Intent.ACTION_USER_UNLOCKED.equals(action)) {
+                        loadIfUnlocked(0);
+                    } else if (ACTION_CONFIG_CHANGED.equals(action) && intent.getExtras() != null) {
+                        applyOptions(intent.getExtras());
                     }
-                    moduleEnabled = intent.getBooleanExtra(EXTRA_MODULE_ENABLED, moduleEnabled);
-                    cycleIncludeOff = intent.getBooleanExtra(
-                            EXTRA_CYCLE_INCLUDE_OFF, cycleIncludeOff);
-                    islandNotification = intent.getBooleanExtra(
-                            EXTRA_ISLAND_NOTIFICATION, islandNotification);
-                    appVolumeEntry = intent.getBooleanExtra(
-                            EXTRA_APP_VOLUME_ENTRY, appVolumeEntry);
-                    if (intent.hasExtra(EXTRA_COMPONENT_ORDER)) {
-                        componentOrder = normalizeOrder(
-                                intent.getStringExtra(EXTRA_COMPONENT_ORDER));
-                    }
-                    if (intent.hasExtra(EXTRA_PANEL_VERTICAL_POSITION)) {
-                        panelVerticalPosition = normalizeVerticalPosition(intent.getIntExtra(
-                                EXTRA_PANEL_VERTICAL_POSITION, panelVerticalPosition));
-                    }
-                    if (intent.hasExtra(EXTRA_PANEL_TIMEOUT_SECONDS)) {
-                        panelTimeoutSeconds = normalizeTimeoutSeconds(intent.getIntExtra(
-                                EXTRA_PANEL_TIMEOUT_SECONDS, panelTimeoutSeconds));
-                    }
-                    loaded = true;
-                    HookLog.i("module options changed enabled=" + moduleEnabled
-                            + " includeOff=" + cycleIncludeOff
-                            + " island=" + islandNotification
-                            + " appVolume=" + appVolumeEntry
-                            + " order=" + componentOrder
-                            + " pos=" + panelVerticalPosition
-                            + " timeout=" + panelTimeoutSeconds);
-                    notifyChanged();
                 }
-            }, new IntentFilter(ACTION_CONFIG_CHANGED), Context.RECEIVER_EXPORTED);
+            }, filter, Context.RECEIVER_EXPORTED);
             observing = true;
         } catch (Throwable error) {
             HookLog.w("failed to observe module options", error);
         }
     }
 
-    private static void load() {
+    // SystemUI 可能在首次解锁前启动，此时模块的配置 Provider 还不可用。
+    private static void loadIfUnlocked(int attempt) {
         Context context = appContext;
-        if (context == null) {
+        if (context == null || loaded || loading) {
             return;
         }
-        boolean hadValues = loaded;
-        boolean previousEnabled = moduleEnabled;
-        boolean previousIncludeOff = cycleIncludeOff;
-        boolean previousIsland = islandNotification;
-        boolean previousAppVolume = appVolumeEntry;
-        List<String> previousOrder = componentOrder;
-        int previousPos = panelVerticalPosition;
-        int previousTimeout = panelTimeoutSeconds;
+        UserManager users = context.getSystemService(UserManager.class);
+        if (observing && users != null && !users.isUserUnlocked()) {
+            return;
+        }
+        loading = true;
+        Thread loader = new Thread(() -> {
+            Bundle result = readOptions(context);
+            MAIN.post(() -> {
+                loading = false;
+                // 读取期间收到的设置广播优先，避免旧配置覆盖用户刚做的修改。
+                if (loaded) {
+                    return;
+                }
+                if (result != null) {
+                    applyOptions(result);
+                } else if (attempt < RETRY_DELAYS_MS.length) {
+                    MAIN.postDelayed(() -> loadIfUnlocked(attempt + 1), RETRY_DELAYS_MS[attempt]);
+                }
+            });
+        }, "hypervolumedeck-options");
+        loader.setDaemon(true);
+        loader.start();
+    }
+
+    private static Bundle readOptions(Context context) {
         try {
             Bundle result = context.getContentResolver().call(CONFIG_URI, METHOD_GET, null, null);
-            if (result == null) {
-                return;
-            }
-            moduleEnabled = result.getBoolean(EXTRA_MODULE_ENABLED, true);
-            cycleIncludeOff = result.getBoolean(EXTRA_CYCLE_INCLUDE_OFF, false);
-            islandNotification = result.getBoolean(EXTRA_ISLAND_NOTIFICATION, true);
-            appVolumeEntry = result.getBoolean(EXTRA_APP_VOLUME_ENTRY, true);
-            componentOrder = normalizeOrder(result.getString(EXTRA_COMPONENT_ORDER));
-            panelVerticalPosition = normalizeVerticalPosition(
-                    result.getInt(EXTRA_PANEL_VERTICAL_POSITION, UNSET_VERTICAL_POSITION));
-            panelTimeoutSeconds = normalizeTimeoutSeconds(
-                    result.getInt(EXTRA_PANEL_TIMEOUT_SECONDS, UNSET_TIMEOUT_SECONDS));
-            loaded = true;
-            HookLog.i("module options loaded enabled=" + moduleEnabled
-                    + " includeOff=" + cycleIncludeOff
-                    + " island=" + islandNotification
-                    + " appVolume=" + appVolumeEntry
-                    + " order=" + componentOrder
-                    + " pos=" + panelVerticalPosition
-                    + " timeout=" + panelTimeoutSeconds);
+            return result == null || result.isEmpty() ? null : result;
         } catch (Throwable error) {
             HookLog.w("failed to read module options", error);
-            return;
+            return null;
         }
-        if (!hadValues
-                || previousEnabled != moduleEnabled
-                || previousIncludeOff != cycleIncludeOff
-                || previousIsland != islandNotification
-                || previousAppVolume != appVolumeEntry
-                || !previousOrder.equals(componentOrder)
-                || previousPos != panelVerticalPosition
-                || previousTimeout != panelTimeoutSeconds) {
-            notifyChanged();
+    }
+
+    private static void applyOptions(Bundle options) {
+        moduleEnabled = options.getBoolean(EXTRA_MODULE_ENABLED, moduleEnabled);
+        cycleIncludeOff = options.getBoolean(
+                EXTRA_CYCLE_INCLUDE_OFF, cycleIncludeOff);
+        islandNotification = options.getBoolean(
+                EXTRA_ISLAND_NOTIFICATION, islandNotification);
+        appVolumeEntry = options.getBoolean(
+                EXTRA_APP_VOLUME_ENTRY, appVolumeEntry);
+        if (options.containsKey(EXTRA_COMPONENT_ORDER)) {
+            componentOrder = normalizeOrder(
+                    options.getString(EXTRA_COMPONENT_ORDER));
         }
+        if (options.containsKey(EXTRA_PANEL_VERTICAL_POSITION)) {
+            panelVerticalPosition = normalizeVerticalPosition(options.getInt(
+                    EXTRA_PANEL_VERTICAL_POSITION, panelVerticalPosition));
+        }
+        if (options.containsKey(EXTRA_PANEL_TIMEOUT_SECONDS)) {
+            panelTimeoutSeconds = normalizeTimeoutSeconds(options.getInt(
+                    EXTRA_PANEL_TIMEOUT_SECONDS, panelTimeoutSeconds));
+        }
+        loaded = true;
+        HookLog.i("module options applied enabled=" + moduleEnabled
+                + " includeOff=" + cycleIncludeOff
+                + " island=" + islandNotification
+                + " appVolume=" + appVolumeEntry
+                + " order=" + componentOrder
+                + " pos=" + panelVerticalPosition
+                + " timeout=" + panelTimeoutSeconds);
+        notifyChanged();
     }
 
     private static List<String> normalizeOrder(String raw) {
