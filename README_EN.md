@@ -8,7 +8,7 @@ Upstream maintenance appears to have paused, so lmk26 created an independently m
 
 ## Screenshots
 
-<img src="docs/screenshots/app-panel.png" alt="Module status, panel components and volume panel settings" width="250"> <img src="docs/screenshots/app-settings.png" alt="Volume panel, module and app settings" width="250">
+<img src="docs/screenshots/app-panel.png" alt="Module status, panel components and volume panel settings" width="250"> <img src="docs/screenshots/app-settings.png" alt="Volume panel, module and app settings" width="250"> <img src="docs/screenshots/volume-panel.jpg" alt="System volume panel with headset mode and per-app volume controls" width="250">
 
 ## Features
 

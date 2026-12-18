@@ -8,7 +8,7 @@
 
 ## 应用截图
 
-<img src="docs/screenshots/app-panel.png" alt="模块状态、面板组件和音量面板设置" width="250"> <img src="docs/screenshots/app-settings.png" alt="音量面板、模块与应用设置" width="250">
+<img src="docs/screenshots/app-panel.png" alt="模块状态、面板组件和音量面板设置" width="250"> <img src="docs/screenshots/app-settings.png" alt="音量面板、模块与应用设置" width="250"> <img src="docs/screenshots/volume-panel.jpg" alt="包含耳机模式切换与分应用音量入口的系统音量面板" width="250">
 
 ## 功能
 
