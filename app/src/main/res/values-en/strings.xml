@@ -102,6 +102,10 @@
     <string name="about_current_summary">Fork maintained by lmk26, with per-app volume compatibility changes and volume panel settings.</string>
     <string name="about_upstream_project">Original project</string>
     <string name="about_upstream_summary">The upstream HyperVolumeANC project created by zhhhyyyyyy.</string>
+    <string name="about_feedback">Feedback &amp; community</string>
+    <string name="about_feedback_summary">Join the community to report issues or share feedback</string>
+    <string name="about_feedback_loading">Loading link…</string>
+    <string name="about_feedback_failed">Failed to load link: %1$s</string>
 
     <!-- Diagnostics & scopes -->
     <string name="diagnostics_title">Runtime diagnostics</string>

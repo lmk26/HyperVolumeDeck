@@ -25,6 +25,7 @@ import android.widget.ScrollView;
 import android.widget.SeekBar;
 import android.widget.Switch;
 import android.widget.TextView;
+import android.widget.Toast;
 
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -81,6 +82,7 @@ public final class MainActivity extends Activity {
     private boolean probing;
     private boolean trackingVertical;
     private boolean trackingTimeout;
+    private boolean fetchingFeedback;
 
     private final BroadcastReceiver statusReceiver = new BroadcastReceiver() {
         @Override
@@ -732,7 +734,37 @@ public final class MainActivity extends Activity {
         Ui.addDivider(card);
         card.addView(projectRow(R.string.about_upstream_project, R.string.about_upstream_summary,
                 UPSTREAM_PROJECT_URL));
+        Ui.addDivider(card);
+        card.addView(feedbackRow());
         Ui.addCard(content, card, 0);
+    }
+
+    private View feedbackRow() {
+        View row = Ui.row(this, getString(R.string.about_feedback),
+                getString(R.string.about_feedback_summary), Ui.chevron(this), true);
+        TextView summaryView = findSummary(row);
+        row.setOnClickListener(view -> {
+            if (fetchingFeedback) {
+                return;
+            }
+            fetchingFeedback = true;
+            summaryView.setText(R.string.about_feedback_loading);
+            RemoteConfig.fetchFeedbackUrl((url, error) -> {
+                fetchingFeedback = false;
+                if (isFinishing() || isDestroyed()) {
+                    return;
+                }
+                summaryView.setText(R.string.about_feedback_summary);
+                if (url != null) {
+                    Ui.openUrl(this, url);
+                } else {
+                    String detail = error == null || error.isEmpty() ? "unknown" : error;
+                    Toast.makeText(this, getString(R.string.about_feedback_failed, detail),
+                            Toast.LENGTH_SHORT).show();
+                }
+            });
+        });
+        return row;
     }
 
     private View projectRow(int title, int summary, String url) {
