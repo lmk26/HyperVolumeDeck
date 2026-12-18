@@ -4,7 +4,7 @@
 
 An LSPosed module that adds headset listening modes and per-app volume controls to the Xiaomi HyperOS volume panel.
 
-Upstream maintenance appears to have paused, so lmk26 created an independently maintained fork of [HyperVolumeANC by zhhhyyyyyy](https://github.com/zhhhyyyyyy/HyperVolumeANC) to continue development and compatibility updates.
+Upstream maintenance appears to have paused, so lmk26 created an independently maintained fork of [HyperVolumeANC](https://github.com/zhhhyyyyyy/HyperVolumeANC) by zhhhyyyyyy to continue development and compatibility updates.
 
 ## Screenshots
 

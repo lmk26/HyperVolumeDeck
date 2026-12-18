@@ -4,7 +4,7 @@
 
 为小米澎湃 OS 音量面板添加耳机模式切换和分应用音量入口的 LSPosed 模块。
 
-原项目近期似乎已停止维护，因此由 lmk26 从 [zhhhyyyyyy 的原版 HyperVolumeANC](https://github.com/zhhhyyyyyy/HyperVolumeANC) 建立独立维护的分支，继续适配和维护。
+原项目近期似乎已停止维护，因此由 lmk26 从 zhhhyyyyyy 的原版 [HyperVolumeANC](https://github.com/zhhhyyyyyy/HyperVolumeANC) 建立独立维护的分支，继续适配和维护。
 
 ## 应用截图
 
